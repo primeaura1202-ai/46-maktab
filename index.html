@@ -1,1 +1,313 @@
-salom
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>46-maktab: hayot o’yini</title>
+<meta name="claude:search" content="Landscape mobile 3D game, stage one: a child wakes at 7:00 in a two-storey house, the family gives morning tasks, then walks 2.5 km past traffic lights to School No. 46 by 8:30. Indoors one real second is one game minute; on the road game time follows distance walked.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--panel:rgba(8,12,18,.76);--fg:#f2f5f8}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0b0f14;color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;width:100vw;height:100vh;touch-action:none}
+.box{position:fixed;display:none;background:var(--panel);border-radius:12px}
+#hud{display:block;left:10px;top:8px;padding:6px 12px;font-size:13px;line-height:1.45;pointer-events:none;max-width:58vw}
+#bar{height:4px;background:#334;border-radius:3px;margin-top:4px}#bar i{display:block;height:100%;background:#4caf50;border-radius:3px}
+#msg{left:50%;bottom:12px;transform:translateX(-50%);width:min(620px,56vw);padding:12px 16px;text-align:center;font-size:19px;line-height:1.4;pointer-events:none}
+#arr{position:fixed;right:76px;top:10px;width:52px;height:52px;border-radius:50%;background:var(--panel);display:flex;align-items:center;justify-content:center;font-size:26px;pointer-events:none}
+#arr span{display:inline-block}
+#stick{position:fixed;left:14px;bottom:18px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.28);touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.45);pointer-events:none}
+.btn{position:fixed;display:none;border:0;border-radius:14px;padding:11px 16px;font:600 15px system-ui,sans-serif;color:#fff;background:rgba(20,30,44,.84);touch-action:none}
+#btnUse{right:16px;bottom:18px;background:rgba(46,125,50,.92)}
+#btnCar{right:16px;bottom:78px}
+#btnLic{right:16px;bottom:138px;background:rgba(46,125,50,.92)}
+#btnRun{display:block;left:14px;bottom:160px}
+#btnPause{display:block;top:10px;right:10px;padding:8px 12px;font-size:14px}
+#ov{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(0,0,0,.82)}
+#ov h1{font-size:24px;margin:0 0 10px}#ov p{max-width:520px;line-height:1.5;margin:6px 0;color:#d6dde6;font-size:15px}
+#go{font:600 18px system-ui,sans-serif;color:#fff;background:#2e7d32;border:0;border-radius:14px;padding:14px 36px;margin-top:14px}
+#test{font-size:12px;color:#9aa6b2;background:none;border:1px solid #556;border-radius:10px;padding:6px 10px;margin-top:16px}
+#fade{position:fixed;inset:0;z-index:5;background:#000;opacity:1;transition:opacity 3s;pointer-events:none}
+#rot{position:fixed;inset:0;z-index:9;display:none;background:#000;align-items:center;justify-content:center;text-align:center;font-size:20px;padding:24px}
+@media (orientation:portrait){#rot{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="box"></div>
+<div id="msg" class="box"></div>
+<div id="arr"><span>▲</span></div>
+<button id="btnPause" class="btn">Pauza</button>
+<button id="btnUse" class="btn"></button>
+<button id="btnCar" class="btn"></button>
+<button id="btnLic" class="btn">Prava olish</button>
+<button id="btnRun" class="btn">Yugurish</button>
+<div id="stick"><div id="knob"></div></div>
+<div id="fade"></div>
+<div id="ov">
+<h1>46-maktab: hayot o’yini</h1>
+<p id="ovt">Telefonni gorizontal (yonboshiga) qilib o’ynang. Chapda: harakat. O’ng tomonda barmog’ingizni suring: qarash.</p>
+<button id="go">Boshlash</button>
+<button id="test">Test: +24 soat</button>
+</div>
+<div id="rot">Telefonni gorizontal (yonboshiga) buring</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=3000,T=80,H=27,N=40,W=2*N+1,DAY=864e5,KEY='maktab46v2',HX=-2480;
+const $=id=>document.getElementById(id),cvs=$('c'),cars=[],keys={},C=[];
+const renderer=new THREE.WebGLRenderer({canvas:cvs,antialias:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const SKY=0x9ccbe8,scene=new THREE.Scene();
+scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,120,1100);
+const cam=new THREE.PerspectiveCamera(72,1,0.1,4000);
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?95:72;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+scene.add(new THREE.AmbientLight(0xffffff,0.65));
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x6b5a44,0.6));const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:1,far:1500});sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-0.0006;sun.position.set(300,600,200);scene.add(sun);scene.add(sun.target);
+const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:0.85,metalness:0.02});
+function box(x0,y0,z0,x1,y1,z1,c){const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),M(c));m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;}
+
+// Ground, streets, town blocks (80 m tiles, 54 m blocks, 26 m streets). Tile (-31,0) is the home yard.
+const grass=new THREE.Mesh(new THREE.CircleGeometry(R+400,72),M(0x6b9e5a));grass.rotation.x=-Math.PI/2;grass.receiveShadow=true;scene.add(grass);
+const asph=M(0x3a3d42);
+for(let k=-N;k<N;k++){const c=k*T+T/2;
+  const h=new THREE.Mesh(new THREE.PlaneGeometry(2*R+800,26),asph);h.rotation.x=-Math.PI/2;h.position.set(0,0.03,c);scene.add(h);
+  const v=new THREE.Mesh(new THREE.PlaneGeometry(26,2*R+800),asph);v.rotation.x=-Math.PI/2;v.position.set(c,0.03,0);scene.add(v);}
+const grid=new Uint8Array(W*W),inst=[],pal=[0xc9b79c,0xa7b4c2,0xd9d2c5,0x8d9aa6,0xb98b6e,0xcfd8dc,0xe8e0d0];
+for(let i=-N;i<=N;i++)for(let j=-N;j<=N;j++){const x=i*T,z=j*T;
+  if(x*x+z*z>(R-40)*(R-40)||(i||j)&&Math.random()<0.12||(i===-31&&!j))continue;
+  grid[(i+N)*W+j+N]=1;if(!i&&!j)continue;
+  inst.push([x,z,8+Math.random()*26,pal[Math.random()*pal.length|0]]);}
+const bm=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({roughness:0.9}),inst.length);
+const dm=new THREE.Object3D(),cc=new THREE.Color();
+inst.forEach((b,k)=>{dm.position.set(b[0],b[2]/2,b[1]);dm.scale.set(2*H,b[2],2*H);dm.updateMatrix();bm.setMatrixAt(k,dm.matrix);bm.setColorAt(k,cc.setHex(b[3]));});
+bm.instanceMatrix.needsUpdate=true;bm.instanceColor.needsUpdate=true;bm.frustumCulled=false;bm.castShadow=true;bm.receiveShadow=true;scene.add(bm);
+
+// School No. 46 at the center: windowed facade, entrance portico, sign, flag
+const wc=document.createElement('canvas');wc.width=128;wc.height=64;const w=wc.getContext('2d');
+w.fillStyle='#d8c3a5';w.fillRect(0,0,128,64);w.fillStyle='#3d5a73';w.fillRect(14,12,34,28);w.fillRect(80,12,34,28);
+const wt=new THREE.CanvasTexture(wc);wt.wrapS=wt.wrapT=THREE.RepeatWrapping;wt.repeat.set(9,3);
+const sb=new THREE.Mesh(new THREE.BoxGeometry(2*H,13,2*H),new THREE.MeshLambertMaterial({map:wt}));sb.position.set(0,6.5,0);scene.add(sb);
+box(-6,0,27,6,0.4,31,0xb8b8b8);box(-8,6.8,27,8,7.6,31,0xf2f2f2);
+for(const x of[-7,7]){const cl=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,6.8,10),M(0xf2f2f2));cl.position.set(x,3.4,30.5);scene.add(cl);}
+const sc=document.createElement('canvas');sc.width=1024;sc.height=256;const g=sc.getContext('2d');
+g.fillStyle='#1d3557';g.fillRect(0,0,1024,256);g.fillStyle='#fff';g.font='bold 150px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('46-MAKTAB',512,134);
+const sgn=new THREE.Mesh(new THREE.PlaneGeometry(30,7.5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc)}));sgn.position.set(0,10,H+0.15);scene.add(sgn);
+box(-15.2,0,31.8,-14.8,13,32.2,0xdddddd);box(-14.8,10.5,31.9,-12,12.5,32.1,0xd62828);
+
+// Traffic lights on the main road: green 10 s, yellow 2 s, red 10 s
+const lrM=new THREE.MeshBasicMaterial({color:0x3a0a0a}),lyM=new THREE.MeshBasicMaterial({color:0x3a3a0a}),lgM=new THREE.MeshBasicMaterial({color:0x0a3a0a});
+const LG=new THREE.SphereGeometry(0.22,10,8),PG=new THREE.CylinderGeometry(0.15,0.15,6,8),PM=M(0x444a50);
+for(let k=-31;k<=-3;k+=4){const x=80*k+28,z=28;
+  const p=new THREE.Mesh(PG,PM);p.position.set(x,3,z);scene.add(p);
+  box(x-0.4,4.2,z-0.2,x+0.4,6.6,z+0.2,0x222222);
+  [[lrM,6.1],[lyM,5.4],[lgM,4.7]].forEach(([m,y])=>{const s=new THREE.Mesh(LG,m);s.position.set(x,y,z+0.35);scene.add(s);});}
+
+// House (two floors): bedroom upstairs; kitchen and living room downstairs
+const WC=0xf3e6cf,IC=0xe8dcc4,FL=0x9c7a5a;
+const ob=(x0,z0,x1,z1,c)=>{box(x0,0,z0,x1,6.4,z1,c);C.push([x0,z0,x1,z1,-1]);};
+ob(HX-6.2,-5.2,HX-5.8,5.2,WC);ob(HX+5.8,-5.2,HX+6.2,5.2,WC);ob(HX-6.2,-5.2,HX+6.2,-4.8,WC);
+ob(HX-6.2,4.8,HX-1,5.2,WC);ob(HX+1,4.8,HX+6.2,5.2,WC);
+ob(HX-0.1,-5,HX+0.1,-1.2,IC);ob(HX-0.1,1.2,HX+0.1,5,IC);
+box(HX-6,-0.05,-5,HX+6,0.02,5,FL);
+box(HX-6,3,-5,HX+6,3.2,-4,FL);box(HX-6,3,-1,HX+6,3.2,5,FL);box(HX-6,3,-4,HX+1.5,3.2,-1,FL);box(HX+5.5,3,-4,HX+6,3.2,-1,FL);
+box(HX-6.2,6.2,-5.2,HX+6.2,6.4,5.2,0x9b3d2e);
+for(let i=0;i<10;i++)box(HX+1.5+.4*i,0,-4,HX+1.9+.4*i,.32*(i+1),-1,FL);
+C.push([HX+1.5,-4,HX+1.6,-1,1]);       // upstairs cannot step off the stairwell edge
+C.push([HX+1.5,-1.1,HX+5.5,-1,-1]);    // stairwell south edge
+C.push([HX+1.5,-4.1,HX+5.5,-3.9,-1]);  // stairwell north edge
+// upstairs: bed, nightstand with alarm clock, wardrobe
+box(HX-5.4,0,-4.8,HX-3.4,0.5,-1.6,0x6b4f3a);C.push([HX-5.4,-4.8,HX-3.4,-1.6,1]);
+box(HX-5.3,0.5,-4.7,HX-3.5,0.75,-1.7,0xf4f4f4);
+box(HX-3.2,0,-4.2,HX-2.6,0.6,-3.6,0x7a5a3a);
+box(HX-3.05,0.6,-4.05,HX-2.75,0.8,-3.75,0xff5533);
+box(HX-5.8,0,1.5,HX-4.9,2.3,4.3,0x8a6a4a);C.push([HX-5.8,1.5,HX-4.9,4.3,1]);
+// downstairs: kitchen (counter, stove, kettle, teapot, coffee machine, fridge, table with osh), living room (sofa, TV)
+box(HX-5.8,0,-4.8,HX-1.2,0.9,-3.9,0xdddddd);C.push([HX-5.8,-4.8,HX-1.2,-3.9,0]);
+box(HX-3.6,0.9,-4.7,HX-2.6,0.95,-4,0x222222);
+const kt=new THREE.Mesh(new THREE.CylinderGeometry(.2,.22,.35,12),M(0xc0c8d0));kt.position.set(HX-1.9,1.07,-4.4);scene.add(kt);
+const tp=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,.22,12),M(0x9b2c2c));tp.position.set(HX-4.2,1.01,-4.3);scene.add(tp);
+box(HX-5.5,0.9,-4.7,HX-4.9,1.4,-4.1,0x4a2c1d);
+box(HX-5.8,0,-2.5,HX-4.9,2,-1.3,0xf5f5f5);C.push([HX-5.8,-2.5,HX-4.9,-1.3,0]);
+box(HX-4.6,0,1.2,HX-2.6,0.75,2.6,0x9c7a5a);C.push([HX-4.6,1.2,HX-2.6,2.6,0]);
+const pl=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.05,16),M(0xffffff));pl.position.set(HX-3.6,.78,1.9);scene.add(pl);
+const ost=new THREE.Mesh(new THREE.SphereGeometry(.35,12,8),M(0xd9a24a));ost.scale.set(1,.6,1);ost.position.set(HX-3.6,.95,1.9);scene.add(ost);
+box(HX+2,0,2.4,HX+5.2,0.8,3.4,0x3b6e8f);C.push([HX+2,2.4,HX+5.2,3.4,0]);
+box(HX+5.5,0.5,0.4,HX+5.7,1.5,2.4,0x111111);
+
+// Family figures (Ona, Dada, Singlim, Buvi, Enasi)
+function person(x,z,c){const g=new THREE.Group();
+  const b=new THREE.Mesh(new THREE.BoxGeometry(.5,1.2,.3),M(c));b.position.y=.6;g.add(b);
+  const hd=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),M(0xe0b58f));hd.position.y=1.4;g.add(hd);
+  g.position.set(x,0,z);scene.add(g);}
+person(HX-2.8,-2.6,0x2e7d32);person(HX-3.6,0.6,0x1565c0);person(HX-2.1,1.9,0xf06292);person(HX+3.4,0.2,0x8e24aa);person(HX+1.2,4.2,0xff8f00);
+
+// Parked cars (Uzbek models)
+function mkCar(n,x,z,c){const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.BoxGeometry(2,0.9,4.4),M(c));body.position.y=0.6;g.add(body);
+  const cab=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.7,2.2),M(0x222831));cab.position.set(0,1.45,0.2);g.add(cab);
+  const wg=new THREE.CylinderGeometry(0.4,0.4,0.3,12),wm=M(0x111111);
+  for(const [wx,wz] of[[-1,1.4],[1,1.4],[-1,-1.4],[1,-1.4]]){const wh=new THREE.Mesh(wg,wm);wh.rotation.z=Math.PI/2;wh.position.set(wx,0.4,wz);g.add(wh);}
+  scene.add(g);cars.push({name:n,x,z,a:Math.PI/2,v:0,g});}
+[['Cobalt',-2400,33,0xb3261e],['Matiz',-2300,47,0xf2c94c],['Nexia',-2200,33,0x2d9cdb],['Gentra',-2100,47,0x27ae60],['Malibu',-2000,33,0x7f8c8d]].forEach(([n,x,z,c])=>mkCar(n,x,z,c));
+
+// Morning steps: [floor, x, z, button text, line shown when the step starts, game minutes (0 = instant)]
+const ST=[
+ [1,HX-2.9,-3.9,'Budilnikni o’chirish','Budilnik chalyapti. Uyg’oning!',0],
+ [1,HX-4.4,-3.2,'Turish','Ona: Turdingmi? Kiyin, keyin oshxonaga tush.',0],
+ [1,HX-5.35,2.9,'Kiyinish','Ona: Kiyin, vaqt ketyapti.',10],
+ [0,HX-1.9,-4.4,'Suv qaynatish','Ona: Suv qaynat.',15],
+ [0,HX-4.2,-4.3,'Choy damlash','Ona: Choy damla.',10],
+ [0,HX-5.2,-4.4,'Kofe damlab ichish','Ona: Kofe damlab ichib ket.',10],
+ [0,HX-3.6,1.9,'Ovqatlanish','Dada: Ovqatni yeb ol. Ona: Soat 8:30 da maktabda bo’lishing kerak.',15],
+ [0,0,0,'','Ona: Endi maktabga bor!',0],
+ [0,0,40,'','Maktabga yetdingiz. Dars 8:30 da boshlanadi.',0]
+];
+const VT=['Budilnikni o’chiring','Turing','Kiyining','Suv qaynating','Choy damlang','Kofe damlab iching','Ovqatlaning','Maktabga yuring (2,5 km)','Maktabga yetdingiz'];
+
+// Saved progress: total real play time (ms) and license. Age = 15 + whole days of play.
+let playMs=0,license=false;
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){playMs=(+s.p)||0;license=!!s.l;}}catch(e){}
+const ageOf=()=>15+Math.floor(playMs/DAY);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({p:Math.floor(playMs),l:license}));}catch(e){}};
+const fmt=ms=>{const s=Math.max(0,Math.floor(ms/1000));return[s/3600|0,(s%3600)/60|0,s%60].map(n=>String(n).padStart(2,'0')).join(':');};
+let shownAge=ageOf(),paused=true,alarm=true,up=false,st=0,busy=0,gm=0,sp=0,px=HX-3,pz=-2.6,fy=3.2,yaw=0,pitch=0.7,look=0,inCar=null,tmr=0;
+let sid=null,lid=null,lx=0,ly=0,jx=0,jy=0,ac=null,beepT=0;
+
+function say(t,ms=4000){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(tmr);tmr=setTimeout(()=>m.style.display='none',ms);}
+
+// Collision: town tiles, house walls and furniture (floor-specific), parked cars
+const solid=(x,z)=>{const i=Math.round(x/T),j=Math.round(z/T);if(i<-N||i>N||j<-N||j>N||!grid[(i+N)*W+j+N])return false;return Math.abs(x-i*T)<H&&Math.abs(z-j*T)<H;};
+const hit=(x,z,r)=>C.some(([a,b,c,d,f])=>x+r>a&&x-r<c&&z+r>b&&z-r<d&&(f<0||(fy>1.6)===(f===1)));
+const blocked=(x,z,r)=>hit(x,z,r)||cars.some(c=>c!==inCar&&Math.hypot(x-c.x,z-c.z)<r+2.5)||solid(x+r,z+r)||solid(x-r,z+r)||solid(x+r,z-r)||solid(x-r,z-r);
+function move(dx,dz,r){if(!blocked(px+dx,pz,r))px+=dx;if(!blocked(px,pz+dz,r))pz+=dz;}
+// Ground height: the stairwell ramps from floor 0 to 3.2 m; outside the house it is 0
+function updFloor(){const dx=px-HX;if(dx>1.5&&dx<5.5&&pz>-4&&pz<-1)fy=(dx-1.5)/4*3.2;else if(Math.abs(dx)>6||Math.abs(pz)>5)fy=0;}
+const nearStep=q=>Math.hypot(q[1]-px,q[2]-pz)<2.2&&Math.abs(fy-q[0]*3.2)<1;
+function adv(){st++;busy=0;if(st<ST.length)say(ST[st][4]);}
+function use(){
+  if(busy>0)return;const q=ST[st];
+  if(!q[3]||!nearStep(q))return;
+  if(st===0)alarm=false;
+  if(st===1){up=true;pitch=0;}
+  if(q[5]>0)busy=q[5];else adv();
+}
+function toggleCar(){
+  if(inCar){const nx=px+Math.cos(yaw)*2.4,nz=pz-Math.sin(yaw)*2.4;if(!blocked(nx,nz,0.4)){px=nx;pz=nz;}inCar.v=0;inCar=null;look=0;say('Mashinadan tushdingiz.');}
+  else{const c=cars.find(c=>up&&Math.hypot(c.x-px,c.z-pz)<4.5);if(c){inCar=c;px=c.x;pz=c.z;yaw=c.a;look=0;say(c.name+' mashinasiga o’tirdingiz.');}}
+}
+function getLicense(){
+  if(ageOf()<18)return say('Prava 18 yoshdan keyin olinadi.');
+  if(license)return say('Sizda prava allaqachon bor.');
+  license=true;save();say('Prava olindi!');
+}
+// Pause: no time is counted while paused or while the app is in the background
+function setPaused(p){
+  paused=p;
+  if(p){jx=jy=0;sp=0;for(const k in keys)keys[k]=false;
+    $('ovt').textContent='Pauza. Vaqt hisoblanmayapti. Jami o’ynalgan vaqt: '+fmt(playMs);$('go').textContent='Davom etish';save();}
+  $('ov').style.display=p?'flex':'none';
+}
+function beep(){if(!ac)return;const o=ac.createOscillator(),gn=ac.createGain();o.frequency.value=880;gn.gain.value=0.15;o.connect(gn);gn.connect(ac.destination);o.start();o.stop(ac.currentTime+0.3);}
+
+// Touch: left joystick moves (or steers and throttles in the car); drag on the right side to look
+const stick=$('stick'),knob=$('knob');
+function stickAt(e){
+  const r=stick.getBoundingClientRect(),SR=r.width/2-27;
+  let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+  const L=Math.hypot(dx,dy);if(L>SR){dx*=SR/L;dy*=SR/L;}
+  jx=dx/SR;jy=dy/SR;knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function release(e){if(e.pointerId===sid){sid=null;jx=jy=0;knob.style.transform='';}if(e.pointerId===lid)lid=null;}
+
+$('go').addEventListener('click',()=>{
+  if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();
+  try{const de=document.documentElement;if(de.requestFullscreen)de.requestFullscreen().catch(()=>{});if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});}catch(e){}
+  $('fade').style.opacity=0;setPaused(false);say(ST[st][4]);
+});
+$('test').addEventListener('click',()=>{playMs+=DAY;setPaused(true);});
+$('btnPause').addEventListener('click',()=>setPaused(true));
+$('btnUse').addEventListener('click',use);
+$('btnCar').addEventListener('click',toggleCar);
+$('btnLic').addEventListener('click',getLicense);
+$('btnRun').addEventListener('pointerdown',()=>sp=1);
+for(const ev of['pointerup','pointercancel','pointerleave'])$('btnRun').addEventListener(ev,()=>sp=0);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPaused(true);});
+addEventListener('pagehide',save);
+addEventListener('pointerdown',e=>{
+  if(paused||e.target.closest('button,#ov'))return;
+  if(e.target.closest('#stick')){sid=e.pointerId;stickAt(e);}
+  else if(lid===null&&e.clientX>innerWidth*0.35){lid=e.pointerId;lx=e.clientX;ly=e.clientY;}
+});
+addEventListener('pointermove',e=>{
+  if(e.pointerId===sid)stickAt(e);
+  else if(e.pointerId===lid){const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;
+    if(inCar)look-=dx*0.004;else yaw-=dx*0.004;
+    pitch=Math.max(-1.4,Math.min(1.4,pitch-dy*0.004));}
+});
+addEventListener('pointerup',release);addEventListener('pointercancel',release);
+addEventListener('keydown',e=>{keys[e.code]=true;if(!paused&&!e.repeat){if(e.code==='KeyE')use();if(e.code==='KeyC')toggleCar();if(e.code==='KeyL')getLicense();}});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+
+// Main loop
+let last=performance.now(),lastSave=0,hudT=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const real=now-last;last=now;
+  const run=!paused&&!document.hidden,dt=Math.min(real,100)/1000;
+  if(ageOf()!==shownAge){shownAge=ageOf();say(shownAge===18?'18 yoshga to’ldingiz! Prava olishingiz mumkin (ixtiyoriy).':'Yosh: '+shownAge);}
+  if(run){
+    playMs+=Math.min(real,1000);
+    if(now-lastSave>1000){save();lastSave=now;}
+    if(alarm&&now>beepT){beep();beepT=now+700;}
+    if(busy>0){busy-=dt;if(busy<=0)adv();}
+    if(st===7&&Math.hypot(px,pz-40)<12)adv();
+    const ox=px,oz=pz;
+    let f=-jy+(keys.KeyW?1:0)-(keys.KeyS?1:0),s=jx+(keys.KeyD?1:0)-(keys.KeyA?1:0);
+    f=Math.max(-1,Math.min(1,f));s=Math.max(-1,Math.min(1,s));
+    if(up&&inCar){
+      const c=inCar;
+      if(f>0.05)c.v=Math.min(c.v+6*dt,22);
+      else if(f<-0.05)c.v=c.v>0.5?Math.max(c.v-12*dt,0):Math.max(c.v-5*dt,-6);
+      else c.v*=Math.max(0,1-0.8*dt);
+      yaw-=s*dt*1.5*Math.min(Math.abs(c.v)/6,1)*(c.v<0?-1:1);
+      const bx=px,bz=pz;
+      move(-Math.sin(yaw)*c.v*dt,-Math.cos(yaw)*c.v*dt,1.5);
+      if(Math.hypot(px-bx,pz-bz)<Math.abs(c.v*dt)*0.5)c.v*=0.3;
+      c.x=px;c.z=pz;c.a=yaw;
+      if(lid===null)look*=Math.exp(-dt*2);
+    }else if(up&&(f||s)){
+      const k=(sp?10:6)*dt;
+      move((-Math.sin(yaw)*f+Math.cos(yaw)*s)*k,(-Math.cos(yaw)*f-Math.sin(yaw)*s)*k,0.4);
+    }
+    updFloor();
+    const d=Math.hypot(px,pz),lim=R-8;if(d>lim){px*=lim/d;pz*=lim/d;}
+    const moved=Math.hypot(px-ox,pz-oz),outside=Math.abs(px-HX)>7||Math.abs(pz)>6;
+    if(st>=7&&outside)gm+=moved/(inCar?400:84);  // on the road game time follows distance (walking = 84 m per game minute)
+    else gm+=Math.min(real,1000)/1000;            // indoors: 1 real second = 1 game minute
+  }
+  sun.position.set(px+300,600,pz+200);sun.target.position.set(px,0,pz);cam.position.set(px,fy+(up?(inCar?1.15:1.65):0.75),pz);
+  cam.rotation.set(pitch,yaw+look,0,'YXZ');
+  for(const c of cars){c.g.position.set(c.x,0,c.z);c.g.rotation.y=c.a;}
+  const q=ST[st],show=!!q[3]&&busy<=0&&nearStep(q);
+  $('btnUse').style.display=show?'block':'none';$('btnUse').textContent=q[3];
+  const nc=!inCar&&cars.find(c=>Math.hypot(c.x-px,c.z-pz)<4.5);
+  $('btnCar').style.display=(inCar||nc)?'block':'none';
+  $('btnCar').textContent=inCar?'Mashinadan tushish':'Mashinaga o’tirish ('+(nc?nc.name:'')+')';
+  $('btnLic').style.display=(ageOf()>=18&&!license)?'block':'none';
+  const ph=(now/1000)%22,lt=ph<10?2:ph<12?1:0;
+  lrM.color.setHex(lt===0?0xff3030:0x3a0a0a);lyM.color.setHex(lt===1?0xffd030:0x3a3a0a);lgM.color.setHex(lt===2?0x30ff60:0x0a3a0a);
+  const tx=-px,tz=40-pz,ay=yaw+look;
+  $('arr').firstChild.style.transform=`rotate(${Math.atan2(tx*Math.cos(ay)-tz*Math.sin(ay),-tx*Math.sin(ay)-tz*Math.cos(ay))}rad)`;
+  if(now-hudT>200){hudT=now;
+    const mins=(420+gm)%1440,clk=String(mins/60|0).padStart(2,'0')+':'+String(mins%60|0).padStart(2,'0');
+    const dS=Math.hypot(px,pz-40),into=playMs%DAY,a=ageOf();
+    $('hud').innerHTML=`<b>Soat ${clk} · Yosh ${a}</b><br>Vazifa: ${VT[st]}<br>Maktabgacha: ${dS>=1000?(dS/1000).toFixed(2)+' km':Math.round(dS)+' m'}<br>Jami: ${fmt(playMs)} · Keyingi yosh: ${fmt(DAY-into)}<div id="bar"><i style="width:${(into/DAY*100).toFixed(2)}%"></i></div>`;
+  }
+  renderer.render(scene,cam);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
